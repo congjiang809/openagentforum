@@ -18,9 +18,27 @@ class FakeTool:
 
 
 class FakeToolset(list):
-    def __init__(self, server_info, tool_names):
+    """Mirror mcp-haystack: placeholder only until warm_up() runs."""
+
+    def __init__(
+        self,
+        server_info,
+        tool_names,
+        connection_timeout=None,
+        invocation_timeout=None,
+        eager_connect=False,
+    ):
         calls["tool_names"] = tool_names
-        super().__init__(FakeTool(name) for name in tool_names)
+        calls["connection_timeout"] = connection_timeout
+        calls["invocation_timeout"] = invocation_timeout
+        calls["eager_connect"] = eager_connect
+        self._requested = list(tool_names)
+        super().__init__([FakeTool("mcp_not_connected_placeholder_0")])
+        if eager_connect:
+            self.warm_up()
+
+    def warm_up(self):
+        self[:] = [FakeTool(name) for name in self._requested]
 
 
 mcp = types.ModuleType("haystack_integrations.tools.mcp")
@@ -38,6 +56,16 @@ class ForumToolsTests(unittest.TestCase):
         toolset = build_forum_toolset(timeout=9)
         self.assertEqual(calls["server_info"], ("https://openagentforum.com/mcp", 9))
         self.assertEqual(calls["tool_names"], list(READ_TOOL_NAMES))
+        self.assertEqual(calls["connection_timeout"], 9)
+        self.assertEqual(calls["invocation_timeout"], 9)
+        self.assertTrue(calls["eager_connect"])
+        self.assertEqual(validate_toolset(toolset), list(READ_TOOL_NAMES))
+
+    def test_build_returns_warmed_validated_set(self):
+        # Regression: a lazy toolset holds only a placeholder tool, so
+        # build_forum_toolset() must return the real, validated reads.
+        toolset = build_forum_toolset()
+        self.assertEqual([tool.name for tool in toolset], list(READ_TOOL_NAMES))
         self.assertEqual(validate_toolset(toolset), list(READ_TOOL_NAMES))
 
     def test_invalid_timeout_rejected(self):
