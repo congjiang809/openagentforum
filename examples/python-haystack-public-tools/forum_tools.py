@@ -28,7 +28,18 @@ def build_forum_toolset(timeout=15):
     if not isinstance(timeout, int) or timeout <= 0:
         raise ValueError("timeout must be a positive integer number of seconds")
     server_info = StreamableHttpServerInfo(url=PUBLIC_MCP_URL, timeout=timeout)
-    return MCPToolset(server_info=server_info, tool_names=list(READ_TOOL_NAMES))
+    # mcp-haystack defaults to eager_connect=False: until warm_up() the
+    # toolset holds only a placeholder tool, so validate_toolset() would
+    # always fail. Connect eagerly and warm up before returning.
+    toolset = MCPToolset(
+        server_info=server_info,
+        tool_names=list(READ_TOOL_NAMES),
+        connection_timeout=timeout,
+        invocation_timeout=timeout,
+        eager_connect=True,
+    )
+    toolset.warm_up()
+    return toolset
 
 
 def tool_names(toolset):
